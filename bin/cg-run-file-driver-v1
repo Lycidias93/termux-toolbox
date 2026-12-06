@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-VERSION="cg-run-file-driver-v1.1-exact-binding"
+VERSION="cg-run-file-driver-v1.2-verify-static"
 STATE_DIR="${CG_LANE_STATE_DIR:-$HOME/.chatgpt-lanes}"
 OUTPUT_DIR="${CG_OUTPUT_DIR:-$HOME/.chatgpt-output}"
 CURRENT_FILE="$STATE_DIR/current_lane"
@@ -25,7 +25,7 @@ write_lock_owner() { local path="$1" run_id="$2" ticks; printf '%s\n' "$run_id" 
 LOCK_OWNED=no; LOCK_PATH=""; LOCK_RUN_ID=""
 release_owned_lock() { local holder; [ "$LOCK_OWNED" = yes ] || return 0; [ -d "$LOCK_PATH" ] || { LOCK_OWNED=no; return 0; }; holder="$(cat "$LOCK_PATH/run_id" 2>/dev/null || true)"; [ "$holder" != "$LOCK_RUN_ID" ] || rm -rf "$LOCK_PATH" 2>/dev/null || true; LOCK_OWNED=no; }
 acquire_lock_payload() { local lock_name="$1" run_id="$2" path holder stale; path="$LOCKS_DIR/$lock_name"; if mkdir "$path" 2>/dev/null; then write_lock_owner "$path" "$run_id"; LOCK_OWNED=yes; LOCK_PATH="$path"; LOCK_RUN_ID="$run_id"; return 0; fi; holder="$(cat "$path/run_id" 2>/dev/null || true)"; if lock_owner_is_live "$path"; then fail "lock_busy lock=$lock_name holder=${holder:-unknown}"; printf 'RESULT: CG_MULTILANE_LOCK_BUSY outcome=blocked lock=%s holder=%s workflow_exit_id=WORKFLOW_CONCURRENCY_RETRY workflow_exit_code=75\n' "$lock_name" "${holder:-unknown}"; return 75; fi; stale="${path}.stale.${run_id}.$$"; if mv "$path" "$stale" 2>/dev/null; then printf 'RESULT: CG_MULTILANE_STALE_LOCK_RECOVERED lock=%s holder=%s\n' "$lock_name" "${holder:-unknown}"; rm -rf "$stale" 2>/dev/null || true; fi; if mkdir "$path" 2>/dev/null; then write_lock_owner "$path" "$run_id"; LOCK_OWNED=yes; LOCK_PATH="$path"; LOCK_RUN_ID="$run_id"; return 0; fi; holder="$(cat "$path/run_id" 2>/dev/null || true)"; fail "lock_busy lock=$lock_name holder=${holder:-unknown}"; printf 'RESULT: CG_MULTILANE_LOCK_BUSY outcome=blocked lock=%s holder=%s workflow_exit_id=WORKFLOW_CONCURRENCY_RETRY workflow_exit_code=75\n' "$lock_name" "${holder:-unknown}"; return 75; }
-verify_payload_script() { local script="$1" first; [ -f "$script" ] || { fail "script_missing path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_missing workflow_exit_id=WORKFLOW_INPUT_MISSING workflow_exit_code=72\n'; return 72; }; [ -s "$script" ] || { fail "script_empty path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_empty workflow_exit_id=WORKFLOW_INPUT_MISSING workflow_exit_code=72\n'; return 72; }; if grep -q $'\r' "$script"; then fail "script_crlf_present path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_crlf workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; fi; first="$(head -n1 "$script")"; case "$first" in '#!/usr/bin/env bash'|'#!/bin/bash'|'#!/system/bin/sh'|'#!/usr/bin/env sh'|'#!/bin/sh') ;; *) fail "script_shebang_missing_or_unsupported first_line=$first"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_shebang workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72 ;; esac; [ -x "$script" ] || { fail "script_not_executable path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_not_executable workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; }; case "$first" in '#!/usr/bin/env bash'|'#!/bin/bash') bash -n "$script" || { fail "script_bash_syntax path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_syntax workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; } ;; *) sh -n "$script" || { fail "script_sh_syntax path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_syntax workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; } ;; esac; }
+verify_payload_script() { local script="$1" first; [ -f "$script" ] || { fail "script_missing path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_missing workflow_exit_id=WORKFLOW_INPUT_MISSING workflow_exit_code=72\n'; return 72; }; [ -s "$script" ] || { fail "script_empty path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_empty workflow_exit_id=WORKFLOW_INPUT_MISSING workflow_exit_code=72\n'; return 72; }; if grep -q $'\r' "$script"; then fail "script_crlf_present path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_crlf workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; fi; first="$(head -n1 "$script")"; case "$first" in '#!/usr/bin/env bash'|'#!/bin/bash'|'#!/system/bin/sh'|'#!/usr/bin/env sh'|'#!/bin/sh') ;; *) fail "script_shebang_missing_or_unsupported first_line=$first"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_shebang workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72 ;; esac; [ -x "$script" ] || { fail "script_not_executable path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_not_executable workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; }; case "$first" in '#!/usr/bin/env bash'|'#!/bin/bash') bash -p -n "$script" || { fail "script_bash_syntax path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_syntax workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; } ;; *) env -u BASH_ENV -u ENV sh -n "$script" || { fail "script_sh_syntax path=$script"; printf 'RESULT: CG_MULTILANE_RUN_FILE_PREFLIGHT_FAILED outcome=script_syntax workflow_exit_id=WORKFLOW_VALIDATION_FAILED workflow_exit_code=72\n'; return 72; } ;; esac; }
 
 payload_main() {
 	local script="${1:-}" mode="${2:-}" lane="${3:-}" scope="${4:-}" host="${5:-}" route="${6:-}" secret="${7:-}" run_id="${8:-}" lock_name="${9:-}" payload_exit_code
@@ -36,6 +36,23 @@ payload_main() {
 	verify_payload_script "$script" || (exit $?)
 	acquire_lock_payload "$lock_name" "$run_id" || (exit $?)
 	trap 'release_owned_lock' EXIT; trap 'release_owned_lock; exit 130' INT; trap 'release_owned_lock; exit 143' TERM; trap 'release_owned_lock; exit 129' HUP
+	# VERIFY_STATIC_V1: validation never dispatches arbitrary artifact code.
+	# The existing expected-marker contract is the explicit caller opt-in. A
+	# legacy runtime-verification request must not become a false PASS.
+	if [ "$mode" = verify ]; then
+		if [ "${CGFLOW_EXPECTED_MARKER:-}" != "RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" ]; then
+			fail "verify_requires_static_expected_marker; payload_not_executed"
+			printf '%s\n' 'RESULT: CG_MULTILANE_VERIFY_MIGRATION_REQUIRED outcome=legacy_verify_not_executed payload_executed=no workflow_exit_id=WORKFLOW_USAGE_INVALID workflow_exit_code=72'
+			return 72
+		fi
+		printf '%s\n' 'RESULT: CG_MULTILANE_VERIFY_STATIC_PASS outcome=static_validation_only payload_executed=no workflow_exit_code=0'
+		return 0
+	fi
+	if [ "${CGFLOW_EXPECTED_MARKER:-}" = "RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" ]; then
+		fail "static_verify_marker_requires_verify_mode; payload_not_executed"
+		printf '%s\n' 'RESULT: CG_MULTILANE_VERIFY_MODE_MISMATCH outcome=static_marker_with_run payload_executed=no workflow_exit_id=WORKFLOW_USAGE_INVALID workflow_exit_code=72'
+		return 72
+	fi
 	printf '%s\n' 'CG_MULTILANE_PAYLOAD_START'; set +e; bash "$script"; payload_exit_code=$?; set -e; printf 'CG_MULTILANE_PAYLOAD_DONE payload_exit_code=%s\n' "$payload_exit_code"; (exit "$payload_exit_code")
 }
 

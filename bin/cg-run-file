@@ -80,7 +80,7 @@ case "$first" in
 		printf '%s\n' 'FAIL: python3_missing_for_python_artifact' >&2
 		exit 1
 	}
-	PYTHONPYCACHEPREFIX="$normalized_dir/pycache" python3 -m py_compile "$python_payload" || {
+	python3 -I -S -X "pycache_prefix=$normalized_dir/pycache" -m py_compile "$python_payload" || {
 		printf 'FAIL: python_artifact_syntax path=%s\n' "$script" >&2
 		exit 1
 	}
