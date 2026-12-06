@@ -32,6 +32,8 @@ The downloaded script carries exactly one block:
 
 The outer SHA-256 remains supplied by the assistant response and is verified before metadata is consumed.
 
+For `verify`, the expected marker must be exactly `RESULT: CG_MULTILANE_VERIFY_STATIC_PASS`. The driver validates without executing the artifact body. Older runtime-verification markers fail closed; an explicitly reviewed runtime check uses `run` only after its execution intent and authorization are re-established. See [verify contract](cg-run-file-verify-contract.md).
+
 ## Safety sequence
 
 `cg-handoff` performs the previously repeated launcher sequence in one installed, repository-owned runtime:

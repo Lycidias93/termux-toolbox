@@ -29,7 +29,7 @@ It exists for one reason: **mobile shell work gets messy fast**. Long outputs di
 | `cgrun` | Run a command with exact-run logs, Receipt v2, semantic exit metadata and final AutoCopy |
 | `cgtail` | Return a bounded tail; internal callers can bind it to an exact log and request a diagnostic envelope |
 | `cg-handoff` | Verify and stage a downloaded shell artifact, run the default `cglint` gate, then delegate to `cg-run-file` |
-| `cg-run-file` | Execute a full script artifact through the repository-owned lane/run contract |
+| `cg-run-file` | Validate a full script without execution in `verify`, or execute it explicitly in `run` through the lane/run contract |
 | `cg-lane.sh` | Lane state/status/tail utility; its `run-file` command delegates to the canonical run-file driver |
 | `cgcurrent` | Show the currently bound lane through `cg-lane.sh current` |
 | `cguse` | Bind lane/scope/host/route/secret metadata through `cg-lane.sh use` |
@@ -49,6 +49,7 @@ It exists for one reason: **mobile shell work gets messy fast**. Long outputs di
 - **Clipboard verification:** when `termux-clipboard-get` is readable, the outer AutoCopy hashes the expected payload and readback without logging clipboard contents. On modern Android, native Termux:API background reads can be denied while `termux-clipboard-get` either exits 0 with empty output or stalls until the native readback timeout; for a non-empty expected payload either state is recorded as `readback_unavailable`, not as a false mismatch. Non-empty differing readback and custom readback backends remain strict.
 - **Receipt v2 semantics:** completion records add stable semantic fields such as `workflow_exit_id`, class/stage, retry policy and diagnosis/fix/verify routing while preserving numeric layer exits.
 - **Two explicit input modes:** `cgrun --shell '<shell program>'` performs intentional shell parsing; `cgrun --exec command arg...` preserves argv boundaries. The run-file driver uses `--exec`.
+- **Verify is non-executing:** `verify` checks the artifact without running its body. It requires the exact static expected marker `RESULT: CG_MULTILANE_VERIFY_STATIC_PASS`; legacy runtime-check requests stop without execution, never with a misleading success. Review and rebind those consumers before using explicit `run`. See [the verify contract](docs/cg-run-file-verify-contract.md).
 - **One run-file engine:** `cg-lane.sh run-file` delegates to `cg-run-file-driver-v1`; it no longer carries a second independent execution implementation.
 - **Cross-chat lane isolation:** `cg-handoff` passes an explicit lane/scope/host/route/secret tuple into `cg-run-file`; the driver verifies it against that lane's metadata without trusting the shared `current_lane` pointer. Missing or mismatched binding fails closed before payload execution. Legacy unbound calls require an explicitly isolated `CG_LANE_STATE_DIR`.
 - **Pre-execution lint gate:** `cg-handoff` runs production-default `cglint` before the artifact can reach `cg-run-file`.

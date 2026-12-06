@@ -19,6 +19,8 @@
 
 ## Unreleased
 
+- Fix verify-mode payload execution (issue 2403): `verify` is static-only, with an explicit caller marker and fail-closed legacy migration; `run` remains the explicit execution path. Preserve lane and receipt binding; cover shell and Python non-execution, legacy callers and positive run fixtures.
+
 - Fixed false clipboard degradation on modern Android when Termux:API background clipboard reads are OS-denied: native exit-0 empty readback and native readback timeout are now `readback_unavailable`; real non-empty mismatches, non-timeout native failures, and custom readback mismatches remain strict.
 
 - `cg-run-file` now normalizes `PREFIX` and `TMPDIR` to the native Termux paths when the native Termux Bash is present, preventing noninteractive launchers from inheriting an unset `PREFIX` or Linux-style `/tmp` while preserving non-Termux fixture behavior.

@@ -90,9 +90,26 @@ printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' 'printf "%s\\n" "RESULT:
 chmod 0755 "$script"
 printf 'lane-a\n' >"$STATE_DIR/current_lane"
 clip_driver="$TMP_ROOT/clip-driver"
-runenv CG_TEST_CLIPBOARD="$clip_driver" CGRUN_CLIPBOARD_COMMAND="$TMP_ROOT/clipboard-write.sh" CGRUN_CLIPBOARD_READ_COMMAND="$TMP_ROOT/clipboard-read.sh" bash "$BIN_DIR/cg-lane.sh" run-file "$script" verify pixel >"$TMP_ROOT/driver.out"
+runenv CG_TEST_CLIPBOARD="$clip_driver" CGRUN_CLIPBOARD_COMMAND="$TMP_ROOT/clipboard-write.sh" CGRUN_CLIPBOARD_READ_COMMAND="$TMP_ROOT/clipboard-read.sh" bash "$BIN_DIR/cg-lane.sh" run-file "$script" run pixel >"$TMP_ROOT/driver.out"
 run_id="$(grep '^run_id=' "$TMP_ROOT/driver.out" | tail -n1 | cut -d= -f2-)"; [ -n "$run_id" ]; [ -f "$OUT_DIR/runs/$run_id/run.log" ]; [ "$(cat "$STATE_DIR/lanes/lane-a/latest.path")" = "$OUT_DIR/runs/$run_id/run.log" ]; grep -Fq 'RESULT: DRIVER_OK' "$OUT_DIR/runs/$run_id/run.log"
 
+runenv CGFLOW_EXPECTED_MARKER="RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" CG_TEST_CLIPBOARD="$clip_driver" CGRUN_CLIPBOARD_COMMAND="$TMP_ROOT/clipboard-write.sh" CGRUN_CLIPBOARD_READ_COMMAND="$TMP_ROOT/clipboard-read.sh" bash "$BIN_DIR/cg-lane.sh" run-file "$script" verify pixel >"$TMP_ROOT/static.out"
+static_id="$(grep '^run_id=' "$TMP_ROOT/static.out" | tail -n1 | cut -d= -f2-)"
+[ -n "$static_id" ]; grep -Fq "RESULT: CG_MULTILANE_VERIFY_STATIC_PASS outcome=static_validation_only payload_executed=no" "$OUT_DIR/runs/$static_id/run.log"
+! grep -Fq 'RESULT: DRIVER_OK' "$OUT_DIR/runs/$static_id/run.log" || exit 1
+grep -Fq "run_mode=verify" "$TMP_ROOT/static.out"; grep -Fq "workflow_exit_code=0" "$TMP_ROOT/static.out"
+grep -Fq 'payload_executed=no' "$clip_driver"
+set +e
+runenv CGFLOW_EXPECTED_MARKER='RESULT: DRIVER_OK' CG_TEST_CLIPBOARD="$clip_driver" CGRUN_CLIPBOARD_COMMAND="$TMP_ROOT/clipboard-write.sh" CGRUN_CLIPBOARD_READ_COMMAND="$TMP_ROOT/clipboard-read.sh" bash "$BIN_DIR/cg-lane.sh" run-file "$script" verify pixel >"$TMP_ROOT/legacy.out" 2>&1
+legacy_rc=$?
+set -e
+[ "$legacy_rc" -eq 72 ]
+legacy_id="$(grep '^run_id=' "$TMP_ROOT/legacy.out" | tail -n1 | cut -d= -f2-)"
+[ -n "$legacy_id" ]; grep -Fq 'RESULT: CG_MULTILANE_VERIFY_MIGRATION_REQUIRED' "$OUT_DIR/runs/$legacy_id/run.log"
+! grep -Fq 'RESULT: DRIVER_OK' "$OUT_DIR/runs/$legacy_id/run.log" || exit 1
+grep -Fq 'run_mode=verify' "$TMP_ROOT/legacy.out"
+grep -Fq 'workflow_exit_code=72' "$TMP_ROOT/legacy.out"
+printf '%s\n' 'PASS canonical_verify_static_receipt'
 printf '%s\n' 'PASS exact_run_binding_parallel' 'PASS clipboard_failure_semantics' 'PASS clipboard_readback_mismatch' 'PASS argv_exec_fidelity' 'PASS diagnostic_envelope_first_failure' 'PASS canonical_lane_driver_exact_log'
 printf '%s\n' 'PASS native_clipboard_readback_unavailable' 'PASS native_clipboard_readback_timeout_unavailable'
 printf '%s\n' 'RESULT: TERMUX_IO_VNEXT_VERIFY_DONE outcome=success workflow_exit_code=0'

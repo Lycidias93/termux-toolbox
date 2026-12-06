@@ -64,6 +64,8 @@ grep -Fq 'CGRUN_WORKFLOW_OK' "$BIN_DIR/cgrun" ||
 	fail 'workflow_ok_marker_missing'
 grep -Fq 'workflow_exit_code=' "$BIN_DIR/cgrun" ||
 	fail 'workflow_exit_code_field_missing'
+grep -Fq 'CG_MULTILANE_VERIFY_STATIC_PASS' "$BIN_DIR/cg-run-file-driver-v1" || fail 'verify_static_marker_missing'
+grep -Fq 'verify_requires_static_expected_marker' "$BIN_DIR/cg-handoff" || fail 'verify_handoff_early_rejection_missing'
 grep -Fq 'CG_MULTILANE_STALE_LOCK_RECOVERED' "$BIN_DIR/cg-run-file-driver-v1" ||
 	fail 'stale_lock_recovery_marker_missing'
 grep -Fq 'CG_MULTILANE_LOCK_BUSY' "$BIN_DIR/cg-run-file-driver-v1" ||

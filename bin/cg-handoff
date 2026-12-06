@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-VERSION="cg-handoff-v1.1"
+VERSION="cg-handoff-v1.2-verify-static"
 DOWNLOAD_ROOT="${CG_HANDOFF_DOWNLOAD_ROOT:-/storage/emulated/0/Download}"
 TMP_ROOT="${TMPDIR:-${PREFIX:-/data/data/com.termux/files/usr}/tmp}"
 HOME_DIR="${HOME:-/data/data/com.termux/files/home}"
@@ -383,6 +383,13 @@ verify | run) ;;
 esac
 if [[ "$artifact_kind" == bundle && "$BUNDLE_ENTRY_MODE" != "$run_mode" ]]; then
 	fail bundle_entrypoint_mode_metadata_mismatch
+fi
+# VERIFY_STATIC_V1: reject obsolete execution intent before cgprep/cguse.
+if [[ "$run_mode" == verify && "$expected_marker" != "RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" ]]; then
+	fail verify_requires_static_expected_marker
+fi
+if [[ "$run_mode" == run && "$expected_marker" == "RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" ]]; then
+	fail static_verify_marker_requires_verify_mode
 fi
 [[ "${#expected_marker}" -le 500 ]] || fail expected_marker_too_long
 [[ "$expected_marker" != *$'\r'* && "$expected_marker" != *$'\n'* ]] || fail expected_marker_control_char

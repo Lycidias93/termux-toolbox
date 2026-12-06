@@ -30,7 +30,7 @@ artifact="$WORK/Download/pixel_local__fixture.sh"
 	printf '%s\n' '# cg_handoff_route_class=route'
 	printf '%s\n' '# cg_handoff_secret_class=redacted'
 	printf '%s\n' '# cg_handoff_run_mode=verify'
-	printf '%s\n' '# cg_handoff_expected_marker=RESULT: FIXTURE_PASS'
+	printf '%s\n' '# cg_handoff_expected_marker=RESULT: CG_MULTILANE_VERIFY_STATIC_PASS'
 	printf '%s\n' '# CG_HANDOFF_V1_END'
 	printf '%s\n' "printf 'RESULT: FIXTURE_PASS\\n'"
 } >"$artifact"
@@ -59,8 +59,8 @@ for route_class in none read-only route dns-ha magicdns subnet-route; do
 	driver_lane="driver-${route_class//[^a-z0-9._-]/-}"
 	driver_run="fixture-${route_class//[^a-z0-9._-]/-}"
 	driver_lock="lane-$driver_lane"
-	driver_result="$(CG_LANE_STATE_DIR="$driver_state" CG_OUTPUT_DIR="$driver_output" bash "$DRIVER" --payload "$artifact" verify "$driver_lane" pixel pi4 "$route_class" redacted "$driver_run" "$driver_lock" 2>&1)" || fail "driver_route_class_rejected_${route_class}"
-	printf '%s\n' "$driver_result" | grep -Fq 'CG_MULTILANE_PAYLOAD_DONE payload_exit_code=0' || fail "driver_route_class_payload_missing_${route_class}"
+	driver_result="$(CGFLOW_EXPECTED_MARKER="RESULT: CG_MULTILANE_VERIFY_STATIC_PASS" CG_LANE_STATE_DIR="$driver_state" CG_OUTPUT_DIR="$driver_output" bash "$DRIVER" --payload "$artifact" verify "$driver_lane" pixel pi4 "$route_class" redacted "$driver_run" "$driver_lock" 2>&1)" || fail "driver_route_class_rejected_${route_class}"
+	printf '%s\n' "$driver_result" | grep -Fq 'RESULT: CG_MULTILANE_VERIFY_STATIC_PASS outcome=static_validation_only payload_executed=no' || fail "driver_route_class_payload_missing_${route_class}"
 done
 printf '%s\n' 'PASS canonical_driver_route_classes'
 
@@ -117,9 +117,31 @@ printf '%s\n' "$output"
 printf '%s\n' "$output" | grep -Fq 'CGUSE:chat-fixture pixel pixel route redacted' || fail cguse_binding_failed
 printf '%s\n' "$output" | grep -Fq 'RUNFILE:' || fail run_file_missing
 printf '%s\n' "$output" | grep -Fq ' verify pixel pixel route redacted' || fail run_file_args_failed
-printf '%s\n' "$output" | grep -Fq 'MARKER:RESULT: FIXTURE_PASS' || fail expected_marker_failed
+printf '%s\n' "$output" | grep -Fq 'MARKER:RESULT: CG_MULTILANE_VERIFY_STATIC_PASS' || fail expected_marker_failed
 
 printf "%s\n" "$output" | grep -Fq "CG_HANDOFF_CGLINT_GATE_V1 state=pass mode=default" || fail cglint_gate_pass_marker_missing
+
+# Neither legacy verify nor a static marker paired with run may reach cguse.
+for bad_mode in legacy wrong-mode; do
+    bad="$WORK/Download/pixel_local__${bad_mode}.sh"
+    if [[ "$bad_mode" == legacy ]]; then
+        sed 's/CG_MULTILANE_VERIFY_STATIC_PASS/LEGACY_RUNTIME_PASS/' "$artifact" > "$bad"
+        reason=verify_requires_static_expected_marker
+    else
+        sed 's/cg_handoff_run_mode=verify/cg_handoff_run_mode=run/' "$artifact" > "$bad"
+        reason=static_verify_marker_requires_verify_mode
+    fi
+    bad_sha="$(sha256sum "$bad" | awk '{print $1}')"
+    set +e
+    bad_result="$(PATH="$WORK/bin:$PATH" CG_HANDOFF_DOWNLOAD_ROOT="$WORK/Download" CG_OUTPUT_DIR="$WORK/output-$bad_mode" TMPDIR="$WORK/tmp" CG_HANDOFF_TTY_DRAIN=0 bash "$HANDOFF" "$(basename "$bad")" "$bad_sha" 2>&1)"
+    bad_rc=$?
+    set -e
+    [[ "$bad_rc" == 2 ]] || fail verify_contract_rejection_rc
+    grep -Fq "reason=$reason" <<< "$bad_result" || fail verify_contract_rejection_reason
+    if grep -Eq 'CGUSE:|RUNFILE:' <<< "$bad_result"; then fail verify_contract_reached_lane_or_runner; fi
+done
+printf '%s\n' 'PASS legacy_verify_and_wrong_mode_rejected_before_lane_selection'
+
 
 
 variant="$WORK/Download/pixel_local__fixture.txt"

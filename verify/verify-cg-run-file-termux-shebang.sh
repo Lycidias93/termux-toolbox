@@ -38,7 +38,7 @@ done
   printf '%s\n' 'printf '\''%s\n'\'' "$scope" > "$CG_RUN_FILE_CAPTURE/scope"'
   printf '%s\n' 'printf '\''%s\n'\'' "${CG_RUN_FILE_SOURCE_PATH:-}" > "$CG_RUN_FILE_CAPTURE/source_path"'
   printf '%s\n' 'printf '\''%s\n'\'' "${CG_RUN_FILE_SOURCE_DIR:-}" > "$CG_RUN_FILE_CAPTURE/source_dir"'
-  printf '%s\n' 'bash "$script" > "$CG_RUN_FILE_CAPTURE/payload_output"'
+  printf '%s\n' 'if [ "$mode" = run ]; then bash "$script" > "$CG_RUN_FILE_CAPTURE/payload_output"; else : > "$CG_RUN_FILE_CAPTURE/payload_output"; fi'
 } > "$FAKE_BIN/cg-run-file-driver-v1"
 chmod 0755 "$FAKE_BIN/cg-run-file-driver-v1"
 
@@ -56,7 +56,8 @@ reset_capture() {
 
 assert_common() {
   local name="$1" script="$2" expected_shebang="$3" requested_mode="$4"
-  local expected_source expected_dir
+  local expected_source expected_dir expected_mode
+  expected_mode="$(printf '%s' "${requested_mode:-verify}" | tr '[:upper:]' '[:lower:]')"
   expected_source="$(readlink -f "$script")"
   expected_dir="${expected_source%/*}"
   [ "$(cat "$CAPTURE/first_line")" = "$expected_shebang" ] || return 1
@@ -65,9 +66,9 @@ assert_common() {
       "$name" "$(cat "$CAPTURE/task_basename")" "$(basename "$script")"
     return 1
   }
-  [ "$(cat "$CAPTURE/mode")" = "verify" ] || {
-    printf 'FAIL mode_not_canonical case=%s requested=%s got=%s expected=verify\n' \
-      "$name" "${requested_mode:-default}" "$(cat "$CAPTURE/mode")"
+  [ "$(cat "$CAPTURE/mode")" = "$expected_mode" ] || {
+    printf 'FAIL mode_not_canonical case=%s requested=%s got=%s expected=%s\n' \
+      "$name" "${requested_mode:-default}" "$(cat "$CAPTURE/mode")" "$expected_mode"
     return 1
   }
   [ "$(cat "$CAPTURE/scope")" = "pixel" ] || return 1
@@ -81,10 +82,14 @@ assert_common() {
       "$name" "$(cat "$CAPTURE/source_dir")" "$expected_dir"
     return 1
   }
+  if [ "$expected_mode" = run ]; then
   grep -Fxq "RESULT: ${name}_DONE" "$CAPTURE/payload_output" || {
     printf 'FAIL payload_not_executed case=%s\n' "$name"
     return 1
   }
+  else
+    [ ! -s "$CAPTURE/payload_output" ] || return 1
+  fi
 }
 
 run_shell_case() {
@@ -104,7 +109,7 @@ run_shell_case() {
 }
 
 run_python_case() {
-  local name="$1" source_shebang="$2"
+  local name="$1" source_shebang="$2" requested_mode="${3:-VERIFY}"
   local script="$TMP_ROOT/$name.py"
 
   printf '%s\n' "$source_shebang" "print('RESULT: ${name}_DONE')" > "$script"
@@ -112,9 +117,9 @@ run_python_case() {
   reset_capture
 
   TMPDIR="$TMP_ROOT" PATH="$FAKE_BIN:$PATH" CG_RUN_FILE_CAPTURE="$CAPTURE" \
-    bash "$WRAPPER" "$script" VERIFY pixel
+    bash "$WRAPPER" "$script" "$requested_mode" pixel
 
-  assert_common "$name" "$script" '#!/usr/bin/env bash' VERIFY
+  assert_common "$name" "$script" '#!/usr/bin/env bash' "$requested_mode"
   printf 'PASS normalized_python_artifact_task_mode_execution_and_source_context case=%s source=%s wrapper=%s task=%s\n' \
     "$name" "$source_shebang" '#!/usr/bin/env bash' "$(basename "$script")"
 }
@@ -124,6 +129,8 @@ run_shell_case native_termux_sh '#!/data/data/com.termux/files/usr/bin/sh' '#!/u
 run_shell_case portable_env_bash '#!/usr/bin/env bash' '#!/usr/bin/env bash' ''
 run_python_case native_termux_python3 '#!/data/data/com.termux/files/usr/bin/python3'
 run_python_case portable_env_python3 '#!/usr/bin/env python3'
+run_shell_case run_native_bash '#!/data/data/com.termux/files/usr/bin/bash' '#!/usr/bin/env bash' 'RuN'
+run_python_case run_native_python '#!/data/data/com.termux/files/usr/bin/python3' RUN
 
 invalid_mode_script="$TMP_ROOT/invalid_mode.sh"
 printf '%s\n' '#!/usr/bin/env bash' 'exit 0' > "$invalid_mode_script"
